@@ -372,9 +372,9 @@ details.tbl td:first-child,details.tbl th:first-child{text-align:left}
 .pkc .pkth{padding:4px 8px}
 .pkn{font-size:11px;padding:4px 8px;background:#faf7f2}
 .pkn .r{display:flex;justify-content:space-between}
-.llegbtn{display:block;width:100%;border:0;border-top:1px solid var(--line);background:#fff;padding:6px;font-size:12px;cursor:pointer;color:#2f8f4f;font-weight:500}
+.llegbtn{display:block;width:100%;border:0;border-top:1px solid var(--line);background:#fff;padding:6px;font-size:12px;cursor:default;text-align:center;color:#2f8f4f;font-weight:500}
 .pkc.llego .llegbtn{background:#39b54a;color:#fff}
-.llegbtn:hover{filter:brightness(.97)}
+
 #ghost .ghostc{box-shadow:0 14px 30px rgba(59,51,48,.3);transform:rotate(-2deg);background:#fff}
 body.pdrag,body.pdrag *{cursor:grabbing!important;user-select:none}
 .chk{display:flex;gap:7px;align-items:flex-start;font-size:13px;cursor:pointer;line-height:1.35;padding-bottom:6px}
@@ -642,6 +642,11 @@ input[readonly]{cursor:default!important}
 .alt.rowsrc{outline:2px dashed #b9c0c8;outline-offset:1px}
 .alt.rowover{outline:3px solid var(--accent);outline-offset:1px;background-color:rgba(226,114,91,.08)}
 body:has(.alt.rowsrc) *{cursor:grabbing!important}
+
+/* fechas dd/mm/aa y botón gris */
+input.fecha.fmal{border-color:#d6453a!important;background:#fff4f2!important}
+.btn.gris{background:#e7e3de;border-color:#d8d2ca;color:#3b3330}
+.btn.gris:hover{background:#ddd8d1}
 </style>
 </head>
 <body>
@@ -777,7 +782,7 @@ body:has(.alt.rowsrc) *{cursor:grabbing!important}
           <div class="f"><label>Lanzamiento</label><input id="fLanz" type="date"></div>
         </div>
         <div class="row2" style="grid-template-columns:1.4fr 1fr">
-          <div class="f"><label>Fecha de compra</label><div class="fdate"><input id="fCD" placeholder="día" inputmode="numeric" maxlength="2"><div class="mescombo"><input id="fCM" placeholder="mes" autocomplete="off"><button type="button" id="fCMbtn" tabindex="-1">▾</button><div class="mesdrop" id="fCMdrop"></div></div><input id="fCY" placeholder="año" inputmode="numeric" maxlength="4"></div></div>
+          <div class="f"><label>Fecha de compra</label><input id="fCompra"></div>
           <div class="f"><label>Condición</label><select id="fCond"><option value="">—</option><option value="nueva">Nueva</option><option value="segunda">Segunda mano</option></select></div>
         </div>
         <div class="row2" style="grid-template-columns:1fr 1fr">
@@ -810,6 +815,7 @@ body:has(.alt.rowsrc) *{cursor:grabbing!important}
       <button class="btn danger" id="mDelete">Eliminar</button>
       <div class="spacer"></div>
       <button class="btn" id="mCancel">Cancelar</button>
+      <button class="btn gris" id="mDup" title="Guarda esta y abre una copia para editarla">Duplicar entrada</button>
       <button class="btn primary" id="mSave">Guardar</button>
     </div>
   </div>
@@ -1397,6 +1403,7 @@ function openModal(uid) {
   $('fTags').value = f && f.tags.length ? '#' + f.tags.join(' #') : '';
   $('catQ').value = ''; $('catRes').classList.remove('on');
   $('mDelete').style.display = f ? '' : 'none';
+  $('mSave').textContent = f ? 'Guardar' : 'Crear nueva entrada';
   drawImg(); drawChips(); drawGs(); drawEstado(); drawFalta();
   $('modalBg').classList.add('on');
   setTimeout(() => (f ? $('fName') : $('catQ')).focus(), 30);
@@ -1413,7 +1420,7 @@ function drawImg() {
 const numFmt = v => v == null || v === '' ? '' : String(Math.round(v * 100) / 100).replace('.', ',');
 const numParse = s => { s = String(s || '').trim().replace(/\s/g, '').replace(',', '.'); if (!s) return null; const n = parseFloat(s); return isNaN(n) ? null : Math.round(n * 100) / 100; };
 function fillCompra(f) {
-  $('fGen').value = f.genero || ''; $('fLanz').value = f.lanzamiento || ''; const cp = (f.compra || '').split('-'); $('fCY').value = cp[0] || ''; $('fCM').value = cp[1] ? mesTexto(cp[1]) : ''; $('fCD').value = cp[2] ? String(+cp[2]) : '';
+  $('fGen').value = f.genero || ''; $('fLanz').value = f.lanzamiento || ''; $('fCompra').value = f.compra || '';
   $('fTienda').value = f.tienda || ''; $('fCond').value = f.condicion || '';
   $('fReed').checked = !!f.reedicion; $('fBig').checked = !!f.cajaGrande; $('fBasic').checked = !!f.basic; $('fDescat').checked = !!f.cajaDescat; $('fBonus').checked = !!f.bonus;
   $('fJPY').value = numFmt(f.precioJPY); $('fEst').value = numFmt(f.estimado);
@@ -1430,18 +1437,47 @@ function fillCompra(f) {
   drawDesv();
 }
 // fecha de compra: vale año, año+mes o fecha completa
+// fechas: se escriben 23/04/25 (o 23/04/2025, o 2025-04-23) y se guardan como 2025-04-23; en la compra vale también 04/25 o 25
+function parseFecha(s, parcial) {
+  s = String(s || '').trim(); if (!s) return '';
+  let y, m, d, k;
+  if ((k = s.match(/^(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/))) { y = +k[1]; m = k[2] && +k[2]; d = k[3] && +k[3]; }
+  else {
+    const p = s.split(/[\/\-. ]+/).filter(Boolean); if (!p.every(x => /^\d+$/.test(x))) return null;
+    if (p.length === 3) [d, m, y] = p.map(Number); else if (p.length === 2 && parcial) [m, y] = p.map(Number); else if (p.length === 1 && parcial) y = +p[0]; else return null;
+    if (String(y).length <= 2) y += 2000;
+  }
+  if (y < 1990 || y > 2100) return null;
+  if (m == null || m === '' ) return parcial ? String(y) : null;
+  if (m < 1 || m > 12) return null;
+  const mm = String(m).padStart(2, '0');
+  if (d == null || d === '') return parcial ? `${y}-${mm}` : null;
+  if (d < 1 || d > new Date(y, m, 0).getDate()) return null;
+  return `${y}-${mm}-${String(d).padStart(2, '0')}`;
+}
+const fmtCorta = iso => { const m = String(iso || '').match(/^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/); if (!m) return String(iso || ''); const yy = m[1].slice(2); return m[3] ? `${m[3]}/${m[2]}/${yy}` : m[2] ? `${m[2]}/${yy}` : m[1]; };
+const VALOR_NATIVO = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+// convierte una casilla en casilla de fecha: muestra dd/mm/aa y su .value devuelve la fecha ISO (así el resto del código no cambia)
+function fechaInput(el, parcial) {
+  if (!el || el._fecha) return; el._fecha = true;
+  const inicial = el.getAttribute('value') || '';
+  el.type = 'text'; el.inputMode = 'numeric'; el.autocomplete = 'off'; el.classList.add('fecha');
+  el.placeholder = parcial ? 'dd/mm/aa · mm/aa · aa' : 'dd/mm/aa';
+  el.textoCrudo = () => VALOR_NATIVO.get.call(el);
+  Object.defineProperty(el, 'value', { configurable: true,
+    get() { const p = parseFecha(VALOR_NATIVO.get.call(el), parcial); return p == null ? '' : p; },
+    set(v) { const p = parseFecha(v, true); VALOR_NATIVO.set.call(el, p ? fmtCorta(p) : String(v ?? '')); el.classList.remove('fmal'); } });
+  el.addEventListener('blur', () => { const r = VALOR_NATIVO.get.call(el), p = parseFecha(r, parcial); el.classList.toggle('fmal', !!r.trim() && p == null); if (p) VALOR_NATIVO.set.call(el, fmtCorta(p)); });
+  el.addEventListener('input', () => el.classList.remove('fmal'));
+  if (inicial) el.value = inicial;
+}
+const fechasMal = root => [...root.querySelectorAll('input.fecha')].filter(el => el.offsetParent && el.textoCrudo().trim() && parseFecha(el.textoCrudo(), el.id === 'fCompra') == null);
+['fEnvF', 'fLlegF', 'fVFecha', 'fLanz'].forEach(id => fechaInput($(id), false)); fechaInput($('fCompra'), true);
 function leerCompra() {
-  const d = $('fCD').value.trim(), m = parseMes($('fCM').value), y = $('fCY').value.trim();
-  if (m === null) return { val: '', err: 'El mes de compra no es válido: escribe un número del 1 al 12 o elige uno de la lista.' };
-  if (!d && !m && !y) return { val: '' };
-  if (d && (!m || !y)) return { val: '', err: 'Para poner el día de compra hace falta también el mes y el año.' };
-  if (m && !y) return { val: '', err: 'Para poner el mes de compra hace falta también el año.' };
-  if (!/^\d{4}$/.test(y) || +y < 1990 || +y > 2100) return { val: '', err: 'El año de compra no es válido (usa 4 cifras, p. ej. 2025).' };
-  if (!m) return { val: y };
-  if (!d) return { val: `${y}-${m}` };
-  const last = new Date(+y, +m, 0).getDate();
-  if (!/^\d{1,2}$/.test(d) || +d < 1 || +d > last) return { val: '', err: `Ese día no existe en ${MESES[+m - 1]} de ${y}.` };
-  return { val: `${y}-${m}-${String(+d).padStart(2, '0')}` };
+  const raw = $('fCompra').textoCrudo().trim(); if (!raw) return { val: '' };
+  const v = parseFecha(raw, true);
+  if (v == null) return { val: '', err: 'La fecha de compra no es válida. Escríbela como 23/04/25, 04/25 o 25 (el año con 2 cifras se entiende 20XX).' };
+  return { val: v };
 }
 // mes: se puede elegir de la lista o escribir (3, 03, mar, marzo)
 const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -1453,12 +1489,6 @@ function parseMes(v) {
   const i = MES_CORTO.findIndex((c, k) => v.startsWith(c) || MES_LARGO[k].startsWith(v));
   return i >= 0 ? String(i + 1).padStart(2, '0') : null;
 }
-$('fCMdrop').innerHTML = MES_LARGO.map((n, i) => `<button type="button" data-m="${String(i + 1).padStart(2, '0')}">${i + 1} · ${n}</button>`).join('');
-const cerrarMes = () => $('fCMdrop').classList.remove('on');
-$('fCMbtn').onclick = () => { $('fCMdrop').classList.toggle('on'); $('fCM').focus(); };
-$('fCMdrop').addEventListener('pointerdown', e => { const b = e.target.closest('[data-m]'); if (!b) return; e.preventDefault(); $('fCM').value = mesTexto(b.dataset.m); cerrarMes(); drawFalta(); });
-$('fCM').addEventListener('keydown', e => { if (e.key === 'ArrowDown') { e.preventDefault(); $('fCMdrop').classList.add('on'); } if (e.key === 'Escape' && $('fCMdrop').classList.contains('on')) { e.stopPropagation(); cerrarMes(); } });
-$('fCM').addEventListener('blur', () => { setTimeout(cerrarMes, 120); const m = parseMes($('fCM').value); if (m) $('fCM').value = mesTexto(m); drawFalta(); });
 // con paquete, las fechas de envío y llegada vienen de él (se cambian en el paquete)
 function fechasDePaquete() {
   const pq = $('fPaq').value && S.paquetes[$('fPaq').value];
@@ -1485,10 +1515,10 @@ function drawDesv() {
   } else $('fDesv').textContent = '';
 }
 ['fPag', 'fEnv', 'fAdu', 'fEst'].forEach(id => $(id).addEventListener('input', drawDesv));
-['fTienda', 'fPag', 'fEnv', 'fAdu', 'fCD', 'fCM', 'fCY', 'fLlegF'].forEach(id => $(id).addEventListener(id === 'fLlegF' ? 'change' : 'input', () => drawFalta()));
+['fTienda', 'fPag', 'fEnv', 'fAdu', 'fCompra', 'fLlegF'].forEach(id => $(id).addEventListener(id === 'fLlegF' ? 'change' : 'input', () => drawFalta()));
 function drawEstado() { document.querySelectorAll('#fEstado button').forEach(b => b.classList.toggle('on', b.dataset.st === draft.estado)); }
 document.querySelectorAll('#fEstado button').forEach(b => b.onclick = () => { draft.estado = b.dataset.st; drawEstado(); drawFalta(); });
-const CAMPO_INPUT = { numero: 'fNum', nombre: 'fName', serie: 'fSerie', genero: 'fGen', lanzamiento: 'fLanz', precioJPY: 'fJPY', tienda: 'fTienda', condicion: 'fCond', compra: 'fCD', estimado: 'fEst', pedido: 'fPedido', pagado: 'fPag', fechaEnvio: 'fEnvF', envio: 'fEnv', paquete: 'fPaq', fechaLlegada: 'fLlegF', aduanas: 'fAdu', ventaPide: 'fVPide', ventaPrecio: 'fVPrecio', ventaFecha: 'fVFecha' };
+const CAMPO_INPUT = { numero: 'fNum', nombre: 'fName', serie: 'fSerie', genero: 'fGen', lanzamiento: 'fLanz', precioJPY: 'fJPY', tienda: 'fTienda', condicion: 'fCond', compra: 'fCompra', estimado: 'fEst', pedido: 'fPedido', pagado: 'fPag', fechaEnvio: 'fEnvF', envio: 'fEnv', paquete: 'fPaq', fechaLlegada: 'fLlegF', aduanas: 'fAdu', ventaPide: 'fVPide', ventaPrecio: 'fVPrecio', ventaFecha: 'fVFecha' };
 const numOrNull = v => v === '' || v == null ? null : Math.round(+v * 100) / 100;
 function leerVenta() { return { ventaPide: numOrNull($('fVPide').value), ventaPrecio: numOrNull($('fVPrecio').value), ventaFecha: $('fVFecha').value, ventaDonde: $('fVDonde').value.trim() }; }
 // las Custom solo muestran número, nombre, imagen, etiquetas y notas
@@ -1622,6 +1652,7 @@ $('mSave').onclick = () => {
   const nombre = $('fName').value.trim(), numero = $('fNum').value.trim();
   if (!nombre && !numero) { toast('Pon al menos un número o un nombre'); return; }
   const lc = leerCompra(); if (lc.err) { avisar(lc.err); return; }
+  if (fechasMal($('modal')).length) { avisar('Hay una fecha mal escrita (en rojo). Escríbela como 23/04/25.'); return; }
   if (!editing && !draft.dupOk) { const d = duplicadas(draft.gsId, numero); if (d.length) { avisoDuplicado(d, () => $('mSave').click()); return; } }
   snap();
   const data = { numero, nombre, serie: $('fSerie').value.trim(), tags: parseTags($('fTags').value), img: draft.img, imgUser: draft.imgUser, gsId: draft.gsId, estado: draft.estado, pedido: $('fPedido').value.trim(), paquete: $('fPaq').value, notas: $('fNotas').value.trim(), ...leerVenta(), ...readCompra() };
@@ -1641,6 +1672,17 @@ $('mSave').onclick = () => {
   }
   closeModal(); save(); render();
   if (!editing) $('trayGrid').scrollTop = 0;
+};
+// guarda la ficha y deja el formulario abierto como una entrada nueva igual, para editarla
+$('mDup').onclick = () => {
+  const copia = { ...draft };
+  $('mSave').click();
+  if ($('modalBg').classList.contains('on')) return;          // no se pudo guardar (falta algo o hay un aviso)
+  editing = null; draft = { ...copia, dupOk: true };
+  $('mTitle').textContent = 'Nueva entrada (copia)'; $('mDelete').style.display = 'none'; $('mSave').textContent = 'Crear nueva entrada';
+  drawImg(); drawEstado(); drawFalta(); $('modalBg').classList.add('on');
+  setTimeout(() => $('fName').focus(), 30);
+  toast('Copia lista: cámbiale lo que quieras y pulsa «Crear nueva entrada»');
 };
 $('mDelete').onclick = () => {
   if (!editing) return;
@@ -2210,7 +2252,7 @@ function renderPedidos() {
       <small>${esc(p.transportista || '')}${p.fechaEnvio ? (p.transportista ? ' · ' : '') + 'enviado ' + fmtFecha(p.fechaEnvio) : ''}</small>
       <div class="pkth">${fs.slice(0, 10).map(f => imgSrc(f) ? `<img src="${esc(imgSrc(f))}" referrerpolicy="no-referrer" draggable="false">` : '<span class="lph">?</span>').join('')}</div>
       <div class="pkn"><div class="r"><span>Figuras (${fs.length})</span><b>${eur(fs.reduce((s, f) => s + (+f.pagado || 0), 0))}</b></div><div class="r"><span>Envío${p.repartirEnvio ? ' · repartido' : ''}</span><b>${eur(envio)}</b></div><div class="r"><span>Aduana${p.repartir ? ' · repartida' : ''}</span><b>${eur(adu)}</b></div></div>
-      <button class="llegbtn" data-lleg="${p.id}">${p.estado === 'entregado' ? (p.fechaLlegada ? `✓ Llegó el ${fmtFecha(p.fechaLlegada)}` : '✓ ¡Paquete recibido!') : 'Marcar que ha llegado'}</button></div>`;
+      ${p.estado === 'entregado' ? `<div class="llegbtn">${p.fechaLlegada ? `✓ Llegó el ${fmtFecha(p.fechaLlegada)}` : '✓ ¡Paquete recibido!'}</div>` : ''}</div>`;
   };
   // ticket en el mes de envío de un paquete que llegó otro mes: lleva a él
   const ptick = p => `<div class="pticket" data-paq="${p.id}" title="Abrir el paquete"><span class="pkst" style="background:#f9e95a;color:#111">✈</span><div><b>${esc(p.tracking || 'Sin tracking')}</b><small>enviado ${fmtFecha(p.fechaEnvio)} · llegó en ${mesNombre(mesDeFecha(p.fechaLlegada))}</small></div><span class="ptv">${eur(envioDePaq(p))}<small>envío</small></span></div>`;
@@ -2395,9 +2437,11 @@ function openPaq(id) {
   pintaSel();
   $('qExtr').onclick = () => extraerPedido([...qSel].map(u => S.figs[u]));
   let est = p.estado || 'preparando';
+  fechaInput($('qFp'), false); fechaInput($('qLl'), false);
   $('qLl').addEventListener('change', () => { if ($('qLl').value) { est = 'entregado'; document.querySelectorAll('#qEst button').forEach(x => x.classList.toggle('on', x.dataset.st === 'entregado')); } });
   document.querySelectorAll('#qEst button').forEach(b => b.onclick = () => { est = b.dataset.st; document.querySelectorAll('#qEst button').forEach(x => x.classList.toggle('on', x === b)); });
   $('qSave').onclick = () => {
+    if (fechasMal($('pop')).length) { avisar('Hay una fecha mal escrita (en rojo). Escríbela como 23/04/25.'); return; }
     snap();
     const antesP = { fechaEnvio: p.fechaEnvio || '', fechaLlegada: p.fechaLlegada || '' }, antesFigs = new Set(figsDe(p.id).map(f => f.uid));
     Object.assign(p, { tracking: $('qTr').value.trim(), transportista: $('qTp').value.trim(), fechaEnvio: $('qFp').value, pedido: $('qPed').value.trim(), estado: $('qLl').value ? 'entregado' : est, fechaLlegada: $('qLl').value,
@@ -2735,6 +2779,11 @@ async function entrar() {
   if (vacio && owner !== user.id) { cerrarGate(); return arrancarUI(); }
   if (vacio) return pantallaVacia();
   arrancarUI();
+  { const fix = v => typeof v === 'string' && /^00\d{2}(-|$)/.test(v) ? '20' + v.slice(2) : v; let n = 0;
+    Object.values(S.figs).forEach(f => ['compra', 'fechaEnvio', 'fechaLlegada', 'ventaFecha', 'lanzamiento'].forEach(k => { const v = fix(f[k]); if (v !== f[k]) { f[k] = v; n++; } }));
+    Object.values(S.paquetes || {}).forEach(p => ['fechaEnvio', 'fechaLlegada', 'mes'].forEach(k => { const v = fix(p[k]); if (v !== p[k]) { p[k] = v; n++; } }));
+    Object.values(S.figs).forEach(f => { if (f.tags) f.tags = f.tags.map(x => /^00\d{2}$/.test(x) ? '20' + x.slice(2) : x); });
+    if (n) { save(); render(); toast(`${n} fechas con el año en 2 cifras corregidas (00XX → 20XX)`); } }
   // una sola vez: etiqueta de año a las que ya tienen fecha de llegada y ninguna etiqueta de año
   try { if (!localStorage.getItem(KEY + '-tagAnyo1')) { let n = 0; Object.values(S.figs).forEach(f => { const a = (f.tags || []).length; tagAnyo(f); if ((f.tags || []).length !== a) n++; }); localStorage.setItem(KEY + '-tagAnyo1', '1'); if (n) { save(); render(); toast(`${n} fichas con fecha de llegada reciben su etiqueta de año`); } } } catch (e) {}
 }
