@@ -547,7 +547,8 @@ body.pdrag,body.pdrag *{cursor:grabbing!important;user-select:none}
 #fueraAviso.on{display:flex}
 
 /* cursor de texto y caret visibles en todas las casillas */
-input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea{cursor:text!important;user-select:text!important;-webkit-user-select:text!important;caret-color:#3b3330}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),textarea{cursor:text!important;user-select:text!important;-webkit-user-select:text!important;caret-color:#3b3330!important;caret-shape:bar}
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus,textarea:focus{caret-color:#e2725b!important}
 input[readonly]{cursor:default!important}
 .f.depaq input{cursor:not-allowed!important}
 #qFigs{margin-bottom:10px}
@@ -612,8 +613,8 @@ input[readonly]{cursor:default!important}
 .pticket .ptv{text-align:right;font-weight:700;font-size:13px;line-height:1.1}
 .pticket .ptv small{display:block;font-weight:400}
 .pticket .pkst{color:#fff;flex:none}
-.vistaped{display:flex;align-items:center;gap:4px;margin-right:12px;font-size:13px;color:var(--muted)}
-.vistaped button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
+.vistaped{display:flex;align-items:center;gap:6px;margin:0 12px 8px 0;font-size:13px;color:var(--muted);align-self:flex-end;height:42px}
+.vistaped button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:9px 16px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer}
 .vistaped button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .ygrid.sinfigs .yfigs,.ygrid.sinfigs .ysep{display:none}
 .ygrid.sinpaqs .ypaqs{display:none}
@@ -641,12 +642,22 @@ input[readonly]{cursor:default!important}
 .rowh.l{left:-26px}.rowh.r{right:-26px}
 .alt.rowsrc{outline:2px dashed #b9c0c8;outline-offset:1px}
 .alt.rowover{outline:3px solid var(--accent);outline-offset:1px;background-color:rgba(226,114,91,.08)}
-body:has(.alt.rowsrc) *{cursor:grabbing!important}
+body.filadrag,body.filadrag *:not(input):not(textarea){cursor:grabbing!important}
 
 /* fechas dd/mm/aa y botón gris */
 input.fecha.fmal{border-color:#d6453a!important;background:#fff4f2!important}
 .btn.gris{background:#e7e3de;border-color:#d8d2ca;color:#3b3330}
 .btn.gris:hover{background:#ddd8d1}
+
+/* fecha en tres partes */
+.fseg{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 10px;height:38px;cursor:text;gap:1px}
+.fseg:focus-within{border-color:var(--accent)}
+.fseg input{border:0!important;outline:0;background:transparent!important;padding:0!important;font:inherit;font-size:14px;color:var(--ink);text-align:center;box-shadow:none!important;height:100%}
+.fseg .sd,.fseg .sm{width:2.1em}.fseg .sy{width:2.9em;text-align:left;padding-left:5px!important}
+.fseg span{color:var(--muted)}
+.fseg.fmal{border-color:#d6453a;background:#fff4f2}
+.fseg.ro{background:#f3eee6;cursor:not-allowed}.fseg.ro input{color:var(--muted);cursor:not-allowed!important}
+.f.miss .fseg{border-color:#eba59c;background:#fff6f5}
 </style>
 </head>
 <body>
@@ -1165,7 +1176,7 @@ $('view').addEventListener('wheel', e => {
 let drag = null;
 const ghost = $('ghost'), marquee = $('marquee');
 
-const limpiarArrastre = () => document.body.classList.remove('pdrag', 'resizing');
+const limpiarArrastre = () => { document.body.classList.remove('pdrag', 'resizing', 'filadrag'); document.querySelectorAll('.alt.rowsrc, .alt.rowover').forEach(x => x.classList.remove('rowsrc', 'rowover')); };
 window.addEventListener('blur', limpiarArrastre);
 document.addEventListener('pointerup', () => setTimeout(() => { if (!drag && !pd) limpiarArrastre(); }, 0), true);
 document.addEventListener('pointerdown', e => {
@@ -1173,7 +1184,7 @@ document.addEventListener('pointerdown', e => {
   if (e.target.closest('#splitter')) { drag = { type: 'split', x0: e.clientX, y0: e.clientY, w: $('tray').offsetWidth }; $('splitter').classList.add('on'); document.body.classList.add('resizing'); e.preventDefault(); return; }
   if (!e.target.closest('.menu')) $('menuPop').classList.remove('on');
   const rh = e.target.closest('.rowh');
-  if (rh) { e.preventDefault(); const alt = rh.closest('.alt'); drag = { type: 'row', sid: alt.closest('.shelf').dataset.sid, b: +alt.dataset.b, a: +alt.dataset.a, x0: e.clientX, y0: e.clientY }; alt.classList.add('rowsrc'); return; }
+  if (rh) { e.preventDefault(); const alt = rh.closest('.alt'); drag = { type: 'row', sid: alt.closest('.shelf').dataset.sid, b: +alt.dataset.b, a: +alt.dataset.a, x0: e.clientX, y0: e.clientY }; alt.classList.add('rowsrc'); document.body.classList.add('filadrag'); return; }
   const fig = e.target.closest('#world .fig, #trayGrid .fig');
   const head = e.target.closest('.shelf-head') || (!e.target.closest('.alt') && e.target.closest('.shelf'));
   const inView = e.target.closest('#view');
@@ -1457,21 +1468,63 @@ function parseFecha(s, parcial) {
 }
 const fmtCorta = iso => { const m = String(iso || '').match(/^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/); if (!m) return String(iso || ''); const yy = m[1].slice(2); return m[3] ? `${m[3]}/${m[2]}/${yy}` : m[2] ? `${m[2]}/${yy}` : m[1]; };
 const VALOR_NATIVO = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-// convierte una casilla en casilla de fecha: muestra dd/mm/aa y su .value devuelve la fecha ISO (así el resto del código no cambia)
+// casilla de fecha en tres partes (dd / mm / aa): solo se escriben números y salta sola a la siguiente parte.
+// La casilla original queda oculta y su .value sigue dando la fecha ISO, así el resto del código no cambia.
 function fechaInput(el, parcial) {
   if (!el || el._fecha) return; el._fecha = true;
   const inicial = el.getAttribute('value') || '';
-  el.type = 'text'; el.inputMode = 'numeric'; el.autocomplete = 'off'; el.classList.add('fecha');
-  el.placeholder = parcial ? 'dd/mm/aa · mm/aa · aa' : 'dd/mm/aa';
-  el.textoCrudo = () => VALOR_NATIVO.get.call(el);
+  el.type = 'hidden'; el.classList.add('fecha');
+  const w = document.createElement('div'); w.className = 'fseg';
+  w.innerHTML = '<input class="sd" inputmode="numeric" maxlength="2" placeholder="dd" autocomplete="off"><span>/</span><input class="sm" inputmode="numeric" maxlength="2" placeholder="mm" autocomplete="off"><span>/</span><input class="sy" inputmode="numeric" maxlength="4" placeholder="aa" autocomplete="off">';
+  el.after(w); el._wrap = w;
+  const [D, M, Y] = w.querySelectorAll('input'), segs = [D, M, Y];
+  const raw = x => VALOR_NATIVO.get.call(x), put = (x, v) => VALOR_NATIVO.set.call(x, v);
+  const texto = () => { const d = raw(D), m = raw(M), y = raw(Y); if (!d && !m && !y) return ''; if (d && m && y) return `${d}/${m}/${y}`; if (!d && m && y) return `${m}/${y}`; if (!d && !m && y) return y; return '?'; };
+  el.textoCrudo = texto;
   Object.defineProperty(el, 'value', { configurable: true,
-    get() { const p = parseFecha(VALOR_NATIVO.get.call(el), parcial); return p == null ? '' : p; },
-    set(v) { const p = parseFecha(v, true); VALOR_NATIVO.set.call(el, p ? fmtCorta(p) : String(v ?? '')); el.classList.remove('fmal'); } });
-  el.addEventListener('blur', () => { const r = VALOR_NATIVO.get.call(el), p = parseFecha(r, parcial); el.classList.toggle('fmal', !!r.trim() && p == null); if (p) VALOR_NATIVO.set.call(el, fmtCorta(p)); });
-  el.addEventListener('input', () => el.classList.remove('fmal'));
+    get() { const p = parseFecha(texto(), parcial); return p == null ? '' : p; },
+    set(v) { const p = parseFecha(v, true) || ''; const [y, m, d] = p.split('-'); put(D, d || ''); put(M, m || ''); put(Y, y ? y.slice(2) : ''); w.classList.remove('fmal'); } });
+  Object.defineProperty(el, 'readOnly', { configurable: true, get() { return D.readOnly; }, set(v) { segs.forEach(s => s.readOnly = !!v); w.classList.toggle('ro', !!v); } });
+  const avisa = () => el.dispatchEvent(new Event('input', { bubbles: true }));
+  const ir = (s, ini) => { s.focus(); if (ini) s.setSelectionRange(0, 0); else s.select(); };
+  D.addEventListener('input', () => {
+    let v = raw(D).replace(/\D/g, ''); put(D, v);
+    if (v.length === 1 && +v > 3) { put(D, '0' + v); ir(M); }
+    else if (v.length === 2) ir(M);
+    avisa();
+  });
+  M.addEventListener('input', () => {
+    let v = raw(M).replace(/\D/g, ''); put(M, v);
+    if (v.length === 1 && +v > 1) { put(M, '0' + v); ir(Y); }                 // 2…9 → 02…09
+    else if (v.length === 2) {
+      if (v[0] === '1' && +v[1] > 2) { put(M, '01'); put(Y, v[1]); ir(Y, true); Y.setSelectionRange(1, 1); }   // «13» → enero y el 3 va al año
+      else if (v === '00') put(M, '0');
+      else ir(Y);
+    }
+    avisa();
+  });
+  Y.addEventListener('input', () => { put(Y, raw(Y).replace(/\D/g, '')); avisa(); });
+  segs.forEach((s, i) => s.addEventListener('keydown', e => {
+    if ('/.- '.includes(e.key) && e.key.length === 1) { e.preventDefault(); if (i === 0 && raw(D).length === 1) put(D, '0' + raw(D)); if (i === 1 && raw(M).length === 1) put(M, '0' + raw(M)); if (segs[i + 1]) ir(segs[i + 1]); avisa(); }
+    else if (e.key === 'Backspace' && !raw(s) && i > 0) { e.preventDefault(); const p = segs[i - 1]; put(p, raw(p).slice(0, -1)); ir(p, false); p.setSelectionRange(raw(p).length, raw(p).length); avisa(); }
+    else if (e.key === 'ArrowLeft' && s.selectionStart === 0 && i > 0) { e.preventDefault(); ir(segs[i - 1]); }
+    else if (e.key === 'ArrowRight' && s.selectionStart === raw(s).length && segs[i + 1]) { e.preventDefault(); ir(segs[i + 1], true); }
+  }));
+  segs.forEach(s => s.addEventListener('paste', e => {          // pegar una fecha entera en cualquier parte
+    const txt = (e.clipboardData || window.clipboardData).getData('text'); const p = parseFecha(txt, parcial);
+    if (p) { e.preventDefault(); el.value = p; avisa(); el.dispatchEvent(new Event('change', { bubbles: true })); }
+  }));
+  segs.forEach(s => s.addEventListener('focus', () => { if (s.readOnly) return; if (s !== D && !raw(D) && !raw(M) && !raw(Y) && !(parcial && s === Y)) { ir(D); return; } s.select(); }));
+  w.addEventListener('mousedown', e => { if (e.target === w || e.target.tagName === 'SPAN') { e.preventDefault(); const vacio = segs.find(s => !raw(s)); ir(vacio || D); } });
+  w.addEventListener('focusout', e => {
+    if (w.contains(e.relatedTarget)) return;
+    if (raw(D).length === 1) put(D, '0' + raw(D)); if (raw(M).length === 1) put(M, '0' + raw(M));
+    const tx = texto(); w.classList.toggle('fmal', !!tx && parseFecha(tx, parcial) == null);
+    el.dispatchEvent(new Event('change', { bubbles: true })); avisa();
+  });
   if (inicial) el.value = inicial;
 }
-const fechasMal = root => [...root.querySelectorAll('input.fecha')].filter(el => el.offsetParent && el.textoCrudo().trim() && parseFecha(el.textoCrudo(), el.id === 'fCompra') == null);
+const fechasMal = root => [...root.querySelectorAll('input.fecha')].filter(el => el._wrap && el._wrap.offsetParent && el.textoCrudo() && parseFecha(el.textoCrudo(), el.id === 'fCompra') == null);
 ['fEnvF', 'fLlegF', 'fVFecha', 'fLanz'].forEach(id => fechaInput($(id), false)); fechaInput($('fCompra'), true);
 function leerCompra() {
   const raw = $('fCompra').textoCrudo().trim(); if (!raw) return { val: '' };
