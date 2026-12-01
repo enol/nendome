@@ -2373,7 +2373,8 @@ function renderPedidos() {
     return `<div class="ymes${ym === hoyMes() ? ' hoy' : ''}" data-mes="${ym}"><div class="ymh">${n}<span>${fs.length ? fs.length + ' fig.' : ''}</span></div>
       <div class="yfigs">${vf.map(fcard).join('') || (tokens.length && fs.length ? '<div class="yvac">Sin coincidencias</div>' : '')}</div>
       <div class="ysep"></div>
-      <div class="ypaqs">${vt.map(ptick).join('')}${vp.map(pcard).join('')}</div>
+      <div class="ypaqs">${[...vt.map(p => [p.fechaEnvio || '', 0, ptick(p)]), ...vp.map(p => [(mesDeFecha(p.fechaLlegada) === ym ? p.fechaLlegada : '') || (mesDeFecha(p.fechaEnvio) === ym ? p.fechaEnvio : '') || p.fechaLlegada || p.fechaEnvio || '9999', 1, pcard(p)])]
+        .sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]).map(x => x[2]).join('')}</div>
       <div class="ytot"><b>Coste total mensual</b><div class="r"><span>Solo nendos</span>${eur(nend)}</div><div class="r"><span>Solo paquetes</span>${eur(env)}</div><div class="r"><span>Solo aduanas</span>${eur(adu)}</div><div class="r tot"><span>Total</span><b>${eur(nend + env + adu)}</b></div></div></div>`;
   }).join('');
   // buscando: salen todas las figuras que coinciden y no tienen fecha de compra completa (cualquier estado), para arrastrarlas a su mes
